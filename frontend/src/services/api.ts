@@ -12,6 +12,7 @@ const api = axios.create({
 export const userService = {
   getUsers: () => api.get('/users'),
   createUser: (data: any) => api.post('/users', data),
+  getGlobalSettlement: (userId: number) => api.get(`/users/${userId}/settlement`),
 };
 
 export const groupService = {
@@ -22,6 +23,9 @@ export const groupService = {
   getExpenses: (groupId: string) => api.get(`/groups/${groupId}/expenses`),
   createExpense: (groupId: string, data: any) => api.post(`/groups/${groupId}/expenses`, data),
   getSettlement: (groupId: string) => api.get(`/groups/${groupId}/settlement`),
+  getRankings: (groupId: string) => api.get(`/groups/${groupId}/rankings`),
+  getAnalytics: (groupId: string) => api.get(`/groups/${groupId}/analytics`),
+  exportExpenses: (groupId: string) => `${API_BASE_URL}/groups/${groupId}/expenses/export`,
 };
 
 export const paymentService = {

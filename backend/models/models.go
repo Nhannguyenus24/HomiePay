@@ -3,12 +3,16 @@ package models
 import "time"
 
 type User struct {
-	ID          int64     `json:"id"`
-	FullName    string    `json:"full_name"`
-	Nickname    string    `json:"nickname"`
-	PhoneNumber string    `json:"phone_number"`
-	Email       string    `json:"email"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID              int64     `json:"id"`
+	FullName        string    `json:"full_name"`
+	Nickname        string    `json:"nickname"`
+	PhoneNumber     string    `json:"phone_number"`
+	Email           string    `json:"email"`
+	ReputationScore int       `json:"reputation_score"`
+	TotalLent       int64     `json:"total_lent"`
+	PaymentSpeed    float64   `json:"payment_speed"` // Average hours to settle
+	RemindersSent   int       `json:"reminders_sent"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type Group struct {

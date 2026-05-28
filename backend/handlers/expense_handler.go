@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -45,6 +47,7 @@ func CreateExpense(w http.ResponseWriter, r *http.Request) {
 
 	// Handle Splits
 	var totalSplitAmount int64
+	var paidByShare int64
 	for i := range expense.Splits {
 		expense.Splits[i].ExpenseID = expenseID
 		split := expense.Splits[i]
@@ -58,11 +61,22 @@ func CreateExpense(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		totalSplitAmount += split.Amount
+		if split.UserID == expense.PaidByID {
+			paidByShare = split.Amount
+		}
 	}
 
 	// Verify total split matches expense amount
 	if totalSplitAmount != expense.Amount {
 		http.Error(w, "Total split amount does not match expense amount", http.StatusBadRequest)
+		return
+	}
+
+	// Update user's total_lent
+	lentAmount := expense.Amount - paidByShare
+	_, err = tx.Exec(`UPDATE users SET total_lent = total_lent + ? WHERE id = ?`, lentAmount, expense.PaidByID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -99,4 +113,93 @@ func GetExpensesByGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	json.NewEncoder(w).Encode(expenses)
+}
+
+func GetAnalytics(w http.ResponseWriter, r *http.Request) {
+	groupIDStr := chi.URLParam(r, "groupId")
+	groupID, _ := strconv.ParseInt(groupIDStr, 10, 64)
+
+	// Spending by Category
+	categoryRows, err := db.DB.Query(`
+		SELECT category, SUM(amount) FROM expenses WHERE group_id = ? GROUP BY category`, groupID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer categoryRows.Close()
+
+	byCategory := make(map[string]int64)
+	for categoryRows.Next() {
+		var cat string
+		var amt int64
+		if err := categoryRows.Scan(&cat, &amt); err != nil {
+			continue
+		}
+		byCategory[cat] = amt
+	}
+
+	// Spending by Member (who spent it, not who paid)
+	memberRows, err := db.DB.Query(`
+		SELECT u.nickname, SUM(s.amount) 
+		FROM splits s
+		JOIN users u ON s.user_id = u.id
+		JOIN expenses e ON s.expense_id = e.id
+		WHERE e.group_id = ?
+		GROUP BY u.id`, groupID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer memberRows.Close()
+
+	byMember := make(map[string]int64)
+	for memberRows.Next() {
+		var nick string
+		var amt int64
+		if err := memberRows.Scan(&nick, &amt); err != nil {
+			continue
+		}
+		byMember[nick] = amt
+	}
+
+	response := map[string]interface{}{
+		"by_category": byCategory,
+		"by_member":   byMember,
+	}
+	json.NewEncoder(w).Encode(response)
+}
+
+func ExportExpenses(w http.ResponseWriter, r *http.Request) {
+	groupIDStr := chi.URLParam(r, "groupId")
+	groupID, _ := strconv.ParseInt(groupIDStr, 10, 64)
+
+	rows, err := db.DB.Query(`
+		SELECT e.date, u.nickname, e.amount, e.description, e.category 
+		FROM expenses e
+		JOIN users u ON e.paid_by_id = u.id
+		WHERE e.group_id = ?
+		ORDER BY e.date DESC`, groupID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	w.Header().Set("Content-Type", "text/csv")
+	w.Header().Set("Content-Disposition", "attachment;filename=expenses.csv")
+
+	writer := csv.NewWriter(w)
+	defer writer.Flush()
+
+	// Header
+	writer.Write([]string{"Date", "Paid By", "Amount", "Description", "Category"})
+
+	for rows.Next() {
+		var date, nick, desc, cat string
+		var amt int64
+		if err := rows.Scan(&date, &nick, &amt, &desc, &cat); err != nil {
+			continue
+		}
+		writer.Write([]string{date, nick, fmt.Sprintf("%d", amt), desc, cat})
+	}
 }

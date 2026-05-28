@@ -31,6 +31,10 @@ func createTables() {
 		nickname TEXT NOT NULL,
 		phone_number TEXT UNIQUE,
 		email TEXT UNIQUE,
+		reputation_score INTEGER DEFAULT 100,
+		total_lent INTEGER DEFAULT 0,
+		payment_speed REAL DEFAULT 0.0,
+		reminders_sent INTEGER DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`
 

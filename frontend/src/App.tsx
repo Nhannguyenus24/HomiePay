@@ -5,8 +5,7 @@ import Dashboard from './components/Dashboard';
 import GroupList from './components/GroupList';
 import GroupDetail from './components/GroupDetail';
 import SettlementPage from './components/SettlementPage';
-
-const Ranking = () => <Typography variant="h4">Ranking (Coming Soon)</Typography>;
+import RankingPage from './components/RankingPage';
 
 function App() {
   return (
@@ -33,7 +32,6 @@ function App() {
                 </Typography>
                 <Button component={Link} to="/" color="inherit" sx={{ mr: { sm: 2 }, px: { xs: 1, sm: 2 }, fontSize: { xs: '0.8rem', sm: '0.95rem' } }}>Home</Button>
                 <Button component={Link} to="/groups" color="inherit" sx={{ mr: { sm: 2 }, px: { xs: 1, sm: 2 }, fontSize: { xs: '0.8rem', sm: '0.95rem' } }}>Groups</Button>
-                <Button component={Link} to="/ranking" color="inherit" sx={{ px: { xs: 1, sm: 2 }, fontSize: { xs: '0.8rem', sm: '0.95rem' } }}>Ranking</Button>
               </Toolbar>
             </Container>
           </AppBar>
@@ -44,7 +42,7 @@ function App() {
               <Route path="/groups" element={<GroupList />} />
               <Route path="/groups/:groupId" element={<GroupDetail />} />
               <Route path="/groups/:groupId/settlement" element={<SettlementPage />} />
-              <Route path="/ranking" element={<Ranking />} />
+              <Route path="/groups/:groupId/rankings" element={<RankingPage />} />
             </Routes>
           </Container>
         </Box>

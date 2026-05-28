@@ -43,6 +43,7 @@ func main() {
 		r.Post("/users", handlers.CreateUser)
 		r.Get("/users", handlers.GetUsers)
 		r.Get("/users/{id}", handlers.GetUser)
+		r.Get("/users/{id}/settlement", handlers.GetGlobalSettlement)
 		
 		// Groups
 		r.Post("/groups", handlers.CreateGroup)
@@ -51,7 +52,10 @@ func main() {
 		r.Get("/groups/{groupId}/members", handlers.GetGroupMembers)
 		r.Post("/groups/{groupId}/expenses", handlers.CreateExpense)
 		r.Get("/groups/{groupId}/expenses", handlers.GetExpensesByGroup)
+		r.Get("/groups/{groupId}/expenses/export", handlers.ExportExpenses)
+		r.Get("/groups/{groupId}/analytics", handlers.GetAnalytics)
 		r.Get("/groups/{groupId}/settlement", handlers.GetSettlement)
+		r.Get("/groups/{groupId}/rankings", handlers.GetRankings)
 
 		// Payments (two-way approval flows)
 		r.Post("/groups/{groupId}/payments", handlers.CreatePayment)
