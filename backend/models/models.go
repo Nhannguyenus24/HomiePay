@@ -1,0 +1,50 @@
+package models
+
+import "time"
+
+type User struct {
+	ID          int64     `json:"id"`
+	FullName    string    `json:"full_name"`
+	Nickname    string    `json:"nickname"`
+	PhoneNumber string    `json:"phone_number"`
+	Email       string    `json:"email"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type Group struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Members   []User    `json:"members,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Expense struct {
+	ID          int64     `json:"id"`
+	GroupID     int64     `json:"group_id"`
+	PaidByID    int64     `json:"paid_by_id"`
+	Amount      int64     `json:"amount"` // BigInt/Integer as per plan.md
+	Description string    `json:"description"`
+	Category    string    `json:"category"`
+	Date        time.Time `json:"date"`
+	SplitMethod string    `json:"split_method"`
+	Splits      []Split   `json:"splits,omitempty"`
+}
+
+type Split struct {
+	ID        int64  `json:"id"`
+	ExpenseID int64  `json:"expense_id"`
+	UserID    int64  `json:"user_id"`
+	Amount    int64  `json:"amount"`
+	Reason    string `json:"reason"`
+}
+
+type Payment struct {
+	ID         int64     `json:"id"`
+	GroupID    int64     `json:"group_id"`
+	FromUserID int64     `json:"from_user_id"`
+	ToUserID   int64     `json:"to_user_id"`
+	Amount     int64     `json:"amount"`
+	Status     string    `json:"status"` // PENDING, SETTLED, DISPUTED
+	Attachment string    `json:"attachment,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}

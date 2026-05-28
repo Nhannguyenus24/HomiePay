@@ -1,0 +1,65 @@
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+	"github.com/nhan-nguyen19/homiepay-backend/db"
+	"github.com/nhan-nguyen19/homiepay-backend/handlers"
+)
+
+func main() {
+	// Initialize Database
+	db.InitDB("./homiepay.db")
+	defer db.DB.Close()
+
+	r := chi.NewRouter()
+
+	// Middleware
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+
+	// Basic CORS
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   []string{"https://*", "http://*"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+		ExposedHeaders:   []string{"Link"},
+		AllowCredentials: true,
+		MaxAge:           300,
+	}))
+
+	// Routes
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("HomiePay API is running"))
+	})
+
+	// API Group
+	r.Route("/api", func(r chi.Router) {
+		// Users
+		r.Post("/users", handlers.CreateUser)
+		r.Get("/users", handlers.GetUsers)
+		r.Get("/users/{id}", handlers.GetUser)
+		
+		// Groups
+		r.Post("/groups", handlers.CreateGroup)
+		r.Get("/groups", handlers.GetGroups)
+		r.Post("/groups/{groupId}/members", handlers.AddMemberToGroup)
+		r.Get("/groups/{groupId}/members", handlers.GetGroupMembers)
+		r.Post("/groups/{groupId}/expenses", handlers.CreateExpense)
+		r.Get("/groups/{groupId}/expenses", handlers.GetExpensesByGroup)
+		r.Get("/groups/{groupId}/settlement", handlers.GetSettlement)
+
+		// Payments (two-way approval flows)
+		r.Post("/groups/{groupId}/payments", handlers.CreatePayment)
+		r.Get("/groups/{groupId}/payments", handlers.GetPaymentsByGroup)
+		r.Post("/groups/{groupId}/payments/{paymentId}/approve", handlers.ApprovePayment)
+		r.Post("/groups/{groupId}/payments/{paymentId}/dispute", handlers.DisputePayment)
+	})
+
+	log.Println("Server starting on :8080")
+	log.Fatal(http.ListenAndServe(":8080", r))
+}
