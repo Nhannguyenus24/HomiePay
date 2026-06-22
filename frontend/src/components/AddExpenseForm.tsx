@@ -26,9 +26,11 @@ interface AddExpenseFormProps {
   groupId: string;
   members: Member[];
   onExpenseAdded: () => void;
+  initialData?: any;
+  onCancel?: () => void;
 }
 
-const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExpenseAdded }) => {
+const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExpenseAdded, initialData, onCancel }) => {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState<number | ''>('');
   const [category, setCategory] = useState('Ăn uống');
@@ -39,17 +41,36 @@ const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExp
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Default select all members for EQUAL split
-    if (members.length > 0) {
-      setSelectedMembers(members.map((m) => m.id));
-      // Initialize custom splits
-      const initialSplits: { [key: number]: { amount: number; reason: string } } = {};
-      members.forEach((m) => {
-        initialSplits[m.id] = { amount: 0, reason: '' };
-      });
-      setCustomSplits(initialSplits);
+    if (initialData) {
+      setDescription(initialData.description);
+      setAmount(initialData.amount);
+      setCategory(initialData.category);
+      setPaidById(initialData.paid_by_id);
+      setSplitMethod(initialData.split_method);
+
+      if (initialData.split_method === 'EQUAL') {
+        setSelectedMembers(initialData.splits.map((s: any) => s.user_id));
+      } else {
+        const initialSplits: { [key: number]: { amount: number; reason: string } } = {};
+        members.forEach((m) => {
+          const split = initialData.splits.find((s: any) => s.user_id === m.id);
+          initialSplits[m.id] = split ? { amount: split.amount, reason: split.reason } : { amount: 0, reason: '' };
+        });
+        setCustomSplits(initialSplits);
+      }
+    } else {
+      // Default select all members for EQUAL split
+      if (members.length > 0) {
+        setSelectedMembers(members.map((m) => m.id));
+        // Initialize custom splits
+        const initialSplits: { [key: number]: { amount: number; reason: string } } = {};
+        members.forEach((m) => {
+          initialSplits[m.id] = { amount: 0, reason: '' };
+        });
+        setCustomSplits(initialSplits);
+      }
     }
-  }, [members]);
+  }, [members, initialData]);
 
   const handleMemberToggle = (memberId: number) => {
     setSelectedMembers((prev) =>
@@ -110,7 +131,7 @@ const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExp
     }
 
     try {
-      await groupService.createExpense(groupId, {
+      const payload = {
         group_id: parseInt(groupId),
         paid_by_id: paidById,
         amount: Number(amount),
@@ -118,15 +139,24 @@ const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExp
         category,
         split_method: splitMethod,
         splits,
-      });
-      // Reset form
-      setDescription('');
-      setAmount('');
-      setPaidById('');
-      setSplitMethod('EQUAL');
+      };
+
+      if (initialData) {
+        await groupService.updateExpense(groupId, initialData.id, payload);
+      } else {
+        await groupService.createExpense(groupId, payload);
+      }
+
+      // Reset form if not editing
+      if (!initialData) {
+        setDescription('');
+        setAmount('');
+        setPaidById('');
+        setSplitMethod('EQUAL');
+      }
       onExpenseAdded();
     } catch (err: any) {
-      setError(err.response?.data || 'Có lỗi xảy ra khi tạo khoản chi.');
+      setError(err.response?.data || 'Có lỗi xảy ra khi lưu khoản chi.');
     }
   };
 
@@ -135,7 +165,7 @@ const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExp
   return (
     <Paper sx={{ p: 3, mb: 4, border: '2px solid #000', boxShadow: '4px 4px 0px #000' }}>
       <Typography variant="h6" gutterBottom sx={{ fontWeight: 800 }}>
-        Thêm Chi Tiêu Mới
+        {initialData ? 'Chỉnh Sửa Khoản Chi' : 'Thêm Chi Tiêu Mới'}
       </Typography>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <form onSubmit={handleSubmit}>
@@ -240,20 +270,27 @@ const AddExpenseForm: React.FC<AddExpenseFormProps> = ({ groupId, members, onExp
             </Stack>
           )}
 
-          <Button
-            type="submit"
-            variant="contained"
-            size="large"
-            sx={{
-              bgcolor: '#000',
-              color: '#fff',
-              fontWeight: 800,
-              '&:hover': { bgcolor: '#333' },
-              mt: 2
-            }}
-          >
-            Tạo Giao Dịch & Cập Nhật Số Dư
-          </Button>
+          <Box sx={{ display: 'flex', gap: 2, mt: 2 }}>
+            <Button
+              type="submit"
+              variant="contained"
+              size="large"
+              sx={{
+                bgcolor: '#000',
+                color: '#fff',
+                fontWeight: 800,
+                flexGrow: 1,
+                '&:hover': { bgcolor: '#333' },
+              }}
+            >
+              {initialData ? 'Cập Nhật Khoản Chi' : 'Tạo Giao Dịch & Cập Nhật Số Dư'}
+            </Button>
+            {onCancel && (
+              <Button onClick={onCancel} variant="outlined" size="large" sx={{ fontWeight: 800 }}>
+                Hủy
+              </Button>
+            )}
+          </Box>
         </Stack>
       </form>
     </Paper>

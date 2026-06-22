@@ -31,6 +31,7 @@ func createTables() {
 		nickname TEXT NOT NULL,
 		phone_number TEXT UNIQUE,
 		email TEXT UNIQUE,
+		password_hash TEXT,
 		reputation_score INTEGER DEFAULT 100,
 		total_lent INTEGER DEFAULT 0,
 		payment_speed REAL DEFAULT 0.0,
@@ -93,7 +94,18 @@ func createTables() {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`
 
-	tables := []string{userTable, groupTable, groupMembersTable, expenseTable, splitTable, paymentTable}
+	reminderConfigTable := `
+	CREATE TABLE IF NOT EXISTS reminder_configs (
+		group_id INTEGER PRIMARY KEY,
+		is_active BOOLEAN DEFAULT 0,
+		cron_schedule TEXT,
+		threshold_amount INTEGER DEFAULT 0,
+		send_email BOOLEAN DEFAULT 0,
+		send_zalo BOOLEAN DEFAULT 0,
+		FOREIGN KEY (group_id) REFERENCES groups(id)
+	);`
+
+	tables := []string{userTable, groupTable, groupMembersTable, expenseTable, splitTable, paymentTable, reminderConfigTable}
 
 	for _, table := range tables {
 		_, err := DB.Exec(table)

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -202,4 +203,205 @@ func ExportExpenses(w http.ResponseWriter, r *http.Request) {
 		}
 		writer.Write([]string{date, nick, fmt.Sprintf("%d", amt), desc, cat})
 	}
+}
+
+func GetExpense(w http.ResponseWriter, r *http.Request) {
+	expenseIDStr := chi.URLParam(r, "expenseId")
+	expenseID, _ := strconv.ParseInt(expenseIDStr, 10, 64)
+
+	var expense models.Expense
+	err := db.DB.QueryRow(`
+		SELECT id, group_id, paid_by_id, amount, description, category, date, split_method 
+		FROM expenses WHERE id = ?`, expenseID).
+		Scan(&expense.ID, &expense.GroupID, &expense.PaidByID, &expense.Amount, &expense.Description, &expense.Category, &expense.Date, &expense.SplitMethod)
+	if err == sql.ErrNoRows {
+		http.Error(w, "Expense not found", http.StatusNotFound)
+		return
+	} else if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	rows, err := db.DB.Query(`SELECT id, expense_id, user_id, amount, reason FROM splits WHERE expense_id = ?`, expenseID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var split models.Split
+		if err := rows.Scan(&split.ID, &split.ExpenseID, &split.UserID, &split.Amount, &split.Reason); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		expense.Splits = append(expense.Splits, split)
+	}
+
+	json.NewEncoder(w).Encode(expense)
+}
+
+func UpdateExpense(w http.ResponseWriter, r *http.Request) {
+	expenseIDStr := chi.URLParam(r, "expenseId")
+	expenseID, _ := strconv.ParseInt(expenseIDStr, 10, 64)
+
+	var req models.Expense
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if req.Amount <= 0 {
+		http.Error(w, "Amount must be greater than 0", http.StatusBadRequest)
+		return
+	}
+
+	tx, err := db.DB.Begin()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+
+	// Revert old total_lent for the old paid_by_id
+	var oldPaidByID int64
+	var oldAmount int64
+	var oldPaidByShare int64
+
+	err = tx.QueryRow(`SELECT paid_by_id, amount FROM expenses WHERE id = ?`, expenseID).Scan(&oldPaidByID, &oldAmount)
+	if err != nil {
+		http.Error(w, "Expense not found", http.StatusNotFound)
+		return
+	}
+	
+	err = tx.QueryRow(`SELECT amount FROM splits WHERE expense_id = ? AND user_id = ?`, expenseID, oldPaidByID).Scan(&oldPaidByShare)
+	if err != nil && err != sql.ErrNoRows {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	oldLentAmount := oldAmount - oldPaidByShare
+	_, err = tx.Exec(`UPDATE users SET total_lent = total_lent - ? WHERE id = ?`, oldLentAmount, oldPaidByID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Update expense
+	_, err = tx.Exec(`
+		UPDATE expenses SET group_id = ?, paid_by_id = ?, amount = ?, description = ?, category = ?, split_method = ? 
+		WHERE id = ?`,
+		req.GroupID, req.PaidByID, req.Amount, req.Description, req.Category, req.SplitMethod, expenseID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Delete old splits
+	_, err = tx.Exec(`DELETE FROM splits WHERE expense_id = ?`, expenseID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Insert new splits
+	var totalSplitAmount int64
+	var newPaidByShare int64
+	for _, split := range req.Splits {
+		_, err := tx.Exec(`
+			INSERT INTO splits (expense_id, user_id, amount, reason) 
+			VALUES (?, ?, ?, ?)`,
+			expenseID, split.UserID, split.Amount, split.Reason)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		totalSplitAmount += split.Amount
+		if split.UserID == req.PaidByID {
+			newPaidByShare = split.Amount
+		}
+	}
+
+	if totalSplitAmount != req.Amount {
+		http.Error(w, "Total split amount does not match expense amount", http.StatusBadRequest)
+		return
+	}
+
+	// Update new total_lent
+	newLentAmount := req.Amount - newPaidByShare
+	_, err = tx.Exec(`UPDATE users SET total_lent = total_lent + ? WHERE id = ?`, newLentAmount, req.PaidByID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	req.ID = expenseID
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(req)
+}
+
+func DeleteExpense(w http.ResponseWriter, r *http.Request) {
+	expenseIDStr := chi.URLParam(r, "expenseId")
+	expenseID, _ := strconv.ParseInt(expenseIDStr, 10, 64)
+
+	tx, err := db.DB.Begin()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+
+	// Revert old total_lent
+	var oldPaidByID int64
+	var oldAmount int64
+	var oldPaidByShare int64
+
+	err = tx.QueryRow(`SELECT paid_by_id, amount FROM expenses WHERE id = ?`, expenseID).Scan(&oldPaidByID, &oldAmount)
+	if err == sql.ErrNoRows {
+		http.Error(w, "Expense not found", http.StatusNotFound)
+		return
+	} else if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	
+	err = tx.QueryRow(`SELECT amount FROM splits WHERE expense_id = ? AND user_id = ?`, expenseID, oldPaidByID).Scan(&oldPaidByShare)
+	if err != nil && err != sql.ErrNoRows {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	oldLentAmount := oldAmount - oldPaidByShare
+	_, err = tx.Exec(`UPDATE users SET total_lent = total_lent - ? WHERE id = ?`, oldLentAmount, oldPaidByID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Delete splits
+	_, err = tx.Exec(`DELETE FROM splits WHERE expense_id = ?`, expenseID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Delete expense
+	_, err = tx.Exec(`DELETE FROM expenses WHERE id = ?`, expenseID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Expense deleted successfully"})
 }

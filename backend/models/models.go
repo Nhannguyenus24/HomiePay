@@ -8,6 +8,7 @@ type User struct {
 	Nickname        string    `json:"nickname"`
 	PhoneNumber     string    `json:"phone_number"`
 	Email           string    `json:"email"`
+	PasswordHash    string    `json:"-"`
 	ReputationScore int       `json:"reputation_score"`
 	TotalLent       int64     `json:"total_lent"`
 	PaymentSpeed    float64   `json:"payment_speed"` // Average hours to settle
@@ -51,4 +52,13 @@ type Payment struct {
 	Status     string    `json:"status"` // PENDING, SETTLED, DISPUTED
 	Attachment string    `json:"attachment,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+}
+
+type ReminderConfig struct {
+	GroupID         int64  `json:"group_id"`
+	IsActive        bool   `json:"is_active"`
+	CronSchedule    string `json:"cron_schedule"`
+	ThresholdAmount int64  `json:"threshold_amount"`
+	SendEmail       bool   `json:"send_email"`
+	SendZalo        bool   `json:"send_zalo"`
 }

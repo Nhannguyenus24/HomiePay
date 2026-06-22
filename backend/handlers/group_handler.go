@@ -99,3 +99,90 @@ func GetGroupMembers(w http.ResponseWriter, r *http.Request) {
 
 	json.NewEncoder(w).Encode(users)
 }
+
+func RemoveMemberFromGroup(w http.ResponseWriter, r *http.Request) {
+	groupIDStr := chi.URLParam(r, "groupId")
+	groupID, err1 := strconv.ParseInt(groupIDStr, 10, 64)
+	userIDStr := chi.URLParam(r, "userId")
+	userID, err2 := strconv.ParseInt(userIDStr, 10, 64)
+
+	if err1 != nil || err2 != nil {
+		http.Error(w, "Invalid parameters", http.StatusBadRequest)
+		return
+	}
+
+	// Check if user has any active splits in this group
+	var count int
+	err := db.DB.QueryRow(`
+		SELECT COUNT(*) FROM splits s 
+		JOIN expenses e ON s.expense_id = e.id 
+		WHERE e.group_id = ? AND s.user_id = ?`, groupID, userID).Scan(&count)
+	
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if count > 0 {
+		http.Error(w, "Cannot remove member: user is part of existing expenses in this group", http.StatusConflict)
+		return
+	}
+
+	_, err = db.DB.Exec("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", groupID, userID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Member removed successfully"})
+}
+
+func AddVirtualMemberToGroup(w http.ResponseWriter, r *http.Request) {
+	groupIDStr := chi.URLParam(r, "groupId")
+	groupID, _ := strconv.ParseInt(groupIDStr, 10, 64)
+
+	var payload struct {
+		FullName string `json:"full_name"`
+		Nickname string `json:"nickname"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	// Begin transaction
+	tx, err := db.DB.Begin()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Insert into users
+	result, err := tx.Exec("INSERT INTO users (full_name, nickname, email, phone_number, password_hash) VALUES (?, ?, '', '', '')",
+		payload.FullName, payload.Nickname)
+	if err != nil {
+		tx.Rollback()
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userID, _ := result.LastInsertId()
+
+	// Add to group_members
+	_, err = tx.Exec("INSERT INTO group_members (group_id, user_id) VALUES (?, ?)", groupID, userID)
+	if err != nil {
+		tx.Rollback()
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tx.Commit()
+
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"id":        userID,
+		"full_name": payload.FullName,
+		"nickname":  payload.Nickname,
+	})
+}
+

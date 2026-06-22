@@ -10,7 +10,11 @@ import {
   TableHead,
   TableRow,
   Chip,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
 
 interface Split {
   user_id: number;
@@ -32,9 +36,11 @@ interface Expense {
 interface ActivityHistoryProps {
   expenses: Expense[];
   members: any[];
+  onEditExpense?: (expense: Expense) => void;
+  onDeleteExpense?: (expenseId: number) => void;
 }
 
-const ActivityHistory: React.FC<ActivityHistoryProps> = ({ expenses, members }) => {
+const ActivityHistory: React.FC<ActivityHistoryProps> = ({ expenses, members, onEditExpense, onDeleteExpense }) => {
   const getMemberName = (id: number) => {
     const member = members.find((m) => m.id === id);
     return member ? member.nickname || member.full_name : 'Unknown';
@@ -54,6 +60,7 @@ const ActivityHistory: React.FC<ActivityHistoryProps> = ({ expenses, members }) 
               <TableCell sx={{ fontWeight: 800 }}>Người trả</TableCell>
               <TableCell sx={{ fontWeight: 800 }}>Tổng tiền</TableCell>
               <TableCell sx={{ fontWeight: 800 }}>Chi tiết chia</TableCell>
+              <TableCell sx={{ fontWeight: 800 }} align="right">Hành động</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -80,6 +87,26 @@ const ActivityHistory: React.FC<ActivityHistoryProps> = ({ expenses, members }) 
                         </div>
                       ))}
                     </Box>
+                  </TableCell>
+                  <TableCell align="right">
+                    {onEditExpense && (
+                      <Tooltip title="Sửa">
+                        <IconButton size="small" onClick={() => onEditExpense(expense)} color="primary">
+                          <EditIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {onDeleteExpense && (
+                      <Tooltip title="Xóa">
+                        <IconButton size="small" onClick={() => {
+                          if (window.confirm('Bạn có chắc muốn xóa khoản chi này?')) {
+                            onDeleteExpense(expense.id);
+                          }
+                        }} color="error">
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </TableCell>
                 </TableRow>
               ))
