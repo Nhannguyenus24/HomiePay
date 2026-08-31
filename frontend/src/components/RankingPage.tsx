@@ -67,12 +67,12 @@ const RankingPage: React.FC = () => {
         <IconButton onClick={() => navigate(-1)} sx={{ mr: 1 }}>
           <ArrowBackIcon />
         </IconButton>
-        <Typography variant="h5" fontWeight="bold">Bảng Vàng Danh Hiệu</Typography>
+        <Typography variant="h5" sx={{ fontWeight: 'bold' }}>Bảng Vàng Danh Hiệu</Typography>
       </Box>
 
       {/* Badges Section */}
       <Grid container spacing={2} sx={{ mb: 4 }}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', bgcolor: '#fff9c4' }}>
             <EmojiEventsIcon sx={{ fontSize: 40, color: '#fbc02d', mr: 2 }} />
             <Box>
@@ -85,7 +85,7 @@ const RankingPage: React.FC = () => {
           </Paper>
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', bgcolor: '#e1f5fe' }}>
             <SpeedIcon sx={{ fontSize: 40, color: '#0288d1', mr: 2 }} />
             <Box>
@@ -98,7 +98,7 @@ const RankingPage: React.FC = () => {
           </Paper>
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', bgcolor: '#fce4ec' }}>
             <NotificationsActiveIcon sx={{ fontSize: 40, color: '#d81b60', mr: 2 }} />
             <Box>
@@ -115,7 +115,7 @@ const RankingPage: React.FC = () => {
       <Divider sx={{ mb: 3 }} />
 
       {/* Leaderboard */}
-      <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>ĐIỂM UY TÍN TÀI CHÍNH</Typography>
+      <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 2 }}>ĐIỂM UY TÍN TÀI CHÍNH</Typography>
       <List>
         {data.all_rankings.sort((a, b) => b.reputation_score - a.reputation_score).map((user, index) => (
           <ListItem key={user.id} disableGutters>
@@ -130,7 +130,7 @@ const RankingPage: React.FC = () => {
                 <Box sx={{ mt: 1 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
                     <Typography variant="caption">{user.reputation_score}/100 Điểm Uy Tín</Typography>
-                    <Typography variant="caption" fontWeight="bold">
+                    <Typography variant="caption" sx={{ fontWeight: 'bold' }}>
                       Hạng {user.reputation_score >= 90 ? 'S' : user.reputation_score >= 80 ? 'A' : user.reputation_score >= 60 ? 'B' : 'F'}
                     </Typography>
                   </Box>

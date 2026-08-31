@@ -1,26 +1,59 @@
-import axios from 'axios';
+// Minimal fetch-based API client — no axios, so it adds ~0 KB of vendor weight.
+// It keeps the small slice of the axios surface the app actually uses:
+//   - methods return { data }
+//   - a non-2xx response throws an error with `.response = { status, data }`
+//   - the JWT from localStorage is attached automatically.
 
-const API_BASE_URL = 'http://localhost:8080/api';
+// Same-origin by default: the Go binary serves both the SPA and the API, so a
+// relative "/api" needs no host and no CORS. Override with VITE_API_BASE_URL at
+// build time if the API is hosted separately. In dev, Vite proxies /api -> :8080.
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+type ApiResponse<T = any> = { data: T; status: number };
 
-// Attach JWT from localStorage to outgoing requests
-api.interceptors.request.use((config) => {
+async function request<T = any>(method: string, url: string, body?: unknown): Promise<ApiResponse<T>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
     const token = localStorage.getItem('token');
-    if (token && config.headers) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-  } catch (e) {
-    // ignore
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+  } catch {
+    // ignore (e.g. localStorage unavailable)
   }
-  return config;
-});
+
+  const res = await fetch(`${API_BASE_URL}${url}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  // Parse JSON when present; fall back to raw text (some endpoints reply plain).
+  const raw = await res.text();
+  let data: any = undefined;
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = raw;
+    }
+  }
+
+  if (!res.ok) {
+    const error = new Error(`Request failed with status ${res.status}`) as Error & {
+      response?: { status: number; data: any };
+    };
+    error.response = { status: res.status, data };
+    throw error;
+  }
+
+  return { data, status: res.status };
+}
+
+const api = {
+  get: <T = any>(url: string) => request<T>('GET', url),
+  post: <T = any>(url: string, body?: unknown) => request<T>('POST', url, body),
+  put: <T = any>(url: string, body?: unknown) => request<T>('PUT', url, body),
+  delete: <T = any>(url: string) => request<T>('DELETE', url),
+};
 
 export const userService = {
   getUsers: () => api.get('/users'),

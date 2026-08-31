@@ -1,16 +1,19 @@
-import { ThemeProvider, CssBaseline, Box, Container, AppBar, Toolbar, Typography, Button } from '@mui/material';
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { ThemeProvider, CssBaseline, Box, Container, AppBar, Toolbar, Typography, Button, CircularProgress } from '@mui/material';
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate, Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useState, lazy, Suspense, type ReactElement } from 'react';
 import theme from './theme';
-import Dashboard from './components/Dashboard';
-import GroupList from './components/GroupList';
-import GroupDetail from './components/GroupDetail';
-import SettlementPage from './components/SettlementPage';
-import RankingPage from './components/RankingPage';
-import Login from './components/Login';
-import Register from './components/Register';
-import UserProfile from './components/UserProfile';
-import { Navigate, useLocation } from 'react-router-dom';
+
+// Route-level code splitting: each screen is its own chunk, so the initial
+// load only ships what the first page needs. Heavy deps (recharts, big
+// screens) never enter the entry bundle.
+const Dashboard = lazy(() => import('./components/Dashboard'));
+const GroupList = lazy(() => import('./components/GroupList'));
+const GroupDetail = lazy(() => import('./components/GroupDetail'));
+const SettlementPage = lazy(() => import('./components/SettlementPage'));
+const RankingPage = lazy(() => import('./components/RankingPage'));
+const Login = lazy(() => import('./components/Login'));
+const Register = lazy(() => import('./components/Register'));
+const UserProfile = lazy(() => import('./components/UserProfile'));
 
 function App() {
   return (
@@ -43,18 +46,20 @@ function App() {
           </AppBar>
 
           <Container maxWidth="lg" sx={{ mt: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
-                    <Routes>
-                      <Route path="/login" element={<Login />} />
-                      <Route path="/register" element={<Register />} />
+                    <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>}>
+                      <Routes>
+                        <Route path="/login" element={<Login />} />
+                        <Route path="/register" element={<Register />} />
 
-                      {/* Protected routes */}
-                      <Route path="/" element={<RequireAuth><Dashboard /></RequireAuth>} />
-                      <Route path="/profile" element={<RequireAuth><UserProfile /></RequireAuth>} />
-                      <Route path="/groups" element={<RequireAuth><GroupList /></RequireAuth>} />
-                      <Route path="/groups/:groupId" element={<RequireAuth><GroupDetail /></RequireAuth>} />
-                      <Route path="/groups/:groupId/settlement" element={<RequireAuth><SettlementPage /></RequireAuth>} />
-                      <Route path="/groups/:groupId/rankings" element={<RequireAuth><RankingPage /></RequireAuth>} />
-                    </Routes>
+                        {/* Protected routes */}
+                        <Route path="/" element={<RequireAuth><Dashboard /></RequireAuth>} />
+                        <Route path="/profile" element={<RequireAuth><UserProfile /></RequireAuth>} />
+                        <Route path="/groups" element={<RequireAuth><GroupList /></RequireAuth>} />
+                        <Route path="/groups/:groupId" element={<RequireAuth><GroupDetail /></RequireAuth>} />
+                        <Route path="/groups/:groupId/settlement" element={<RequireAuth><SettlementPage /></RequireAuth>} />
+                        <Route path="/groups/:groupId/rankings" element={<RequireAuth><RankingPage /></RequireAuth>} />
+                      </Routes>
+                    </Suspense>
           </Container>
         </Box>
       </Router>
@@ -98,7 +103,7 @@ function AuthButtons() {
   );
 }
 
-        function RequireAuth({ children }: { children: JSX.Element }) {
+        function RequireAuth({ children }: { children: ReactElement }) {
           const location = useLocation();
           const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
           if (!token) {

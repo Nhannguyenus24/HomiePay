@@ -1,12 +1,13 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Typography, Box, Button, Paper, List, ListItem, ListItemText, Stack, Divider, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from '@mui/material';
+import { Typography, Box, Button, Paper, List, ListItem, ListItemText, Stack, Divider, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField, CircularProgress } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { groupService } from '../services/api';
 import Payments from './Payments';
 import AddExpenseForm from './AddExpenseForm';
 import ActivityHistory from './ActivityHistory';
-import AnalyticsDashboard from './AnalyticsDashboard';
+// Lazy: recharts (~hundreds of KB) only loads when analytics is opened.
+const AnalyticsDashboard = lazy(() => import('./AnalyticsDashboard'));
 import ReminderSettings from './ReminderSettings';
 import DownloadIcon from '@mui/icons-material/Download';
 import BarChartIcon from '@mui/icons-material/BarChart';
@@ -168,7 +169,11 @@ const GroupDetail = () => {
         </Box>
       </Box>
 
-      {showAnalytics && <AnalyticsDashboard groupId={groupId!} />}
+      {showAnalytics && (
+        <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>}>
+          <AnalyticsDashboard groupId={groupId!} />
+        </Suspense>
+      )}
       {showReminders && <ReminderSettings groupId={groupId!} />}
 
       <Dialog open={!!editingExpense} onClose={() => setEditingExpense(null)} maxWidth="md" fullWidth>

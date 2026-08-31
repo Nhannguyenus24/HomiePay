@@ -37,7 +37,7 @@ const AnalyticsDashboard: React.FC<{ groupId: string }> = ({ groupId }) => {
       <Typography variant="h5" sx={{ fontWeight: 800, mb: 3 }}>Spending Analytics</Typography>
       
       <Grid container spacing={3}>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Paper sx={{ p: 3, border: '2px solid #000', boxShadow: '4px 4px 0px #000', height: 400 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>By Category</Typography>
             <ResponsiveContainer width="100%" height="90%">
@@ -62,7 +62,7 @@ const AnalyticsDashboard: React.FC<{ groupId: string }> = ({ groupId }) => {
           </Paper>
         </Grid>
 
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Paper sx={{ p: 3, border: '2px solid #000', boxShadow: '4px 4px 0px #000', height: 400 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>By Member</Typography>
             <ResponsiveContainer width="100%" height="90%">
