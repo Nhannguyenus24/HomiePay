@@ -93,7 +93,7 @@ func RunReminderTask(groupID int64) {
 	// Actually, total_lent in users table represents (total paid - total share).
 	// If total_lent < 0, they owe money.
 	rows, err := db.DB.Query(`
-		SELECT u.id, u.full_name, u.email, u.total_lent 
+		SELECT u.id, u.full_name, u.email, u.total_lent
 		FROM users u
 		JOIN group_members gm ON u.id = gm.user_id
 		WHERE gm.group_id = ? AND u.total_lent < 0
@@ -102,29 +102,38 @@ func RunReminderTask(groupID int64) {
 		log.Printf("[CRON] Error fetching debtors for group %d: %v\n", groupID, err)
 		return
 	}
-	defer rows.Close()
 
+	// Drain the cursor before issuing the UPDATE/email work below: keeping it
+	// open while writing would deadlock the single-connection SQLite pool.
+	type debtor struct {
+		userID    int64
+		fullName  sql.NullString
+		email     sql.NullString
+		totalLent int64
+	}
+	debtors := []debtor{}
 	for rows.Next() {
-		var userID int64
-		var fullName, email sql.NullString
-		var totalLent int64
-
-		if err := rows.Scan(&userID, &fullName, &email, &totalLent); err != nil {
+		var d debtor
+		if err := rows.Scan(&d.userID, &d.fullName, &d.email, &d.totalLent); err != nil {
 			continue
 		}
+		debtors = append(debtors, d)
+	}
+	rows.Close()
 
-		debtAmount := -totalLent
+	for _, d := range debtors {
+		debtAmount := -d.totalLent
 		if debtAmount > thresholdAmount {
 			// Increment reminders_sent
-			db.DB.Exec("UPDATE users SET reminders_sent = reminders_sent + 1 WHERE id = ?", userID)
+			db.DB.Exec("UPDATE users SET reminders_sent = reminders_sent + 1 WHERE id = ?", d.userID)
 
 			// Send email if valid
-			if email.Valid && email.String != "" {
+			if d.email.Valid && d.email.String != "" {
 				name := "Thành viên"
-				if fullName.Valid && fullName.String != "" {
-					name = fullName.String
+				if d.fullName.Valid && d.fullName.String != "" {
+					name = d.fullName.String
 				}
-				SendReminderEmail(email.String, name, groupName, debtAmount)
+				SendReminderEmail(d.email.String, name, groupName, debtAmount)
 			}
 		}
 	}

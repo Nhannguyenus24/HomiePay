@@ -20,6 +20,20 @@ func InitDB(dataSourceName string) {
 		log.Fatal(err)
 	}
 
+	// SQLite runtime tuning. A single writer connection combined with WAL keeps
+	// the file lightweight while eliminating "database is locked" errors under
+	// concurrent requests, and a busy timeout adds a safety margin for retries.
+	DB.SetMaxOpenConns(1)
+	for _, pragma := range []string{
+		"PRAGMA journal_mode=WAL;",
+		"PRAGMA busy_timeout=5000;",
+		"PRAGMA synchronous=NORMAL;",
+	} {
+		if _, err := DB.Exec(pragma); err != nil {
+			log.Printf("warning: failed to apply %q: %v", pragma, err)
+		}
+	}
+
 	createTables()
 }
 
@@ -111,6 +125,23 @@ func createTables() {
 		_, err := DB.Exec(table)
 		if err != nil {
 			log.Fatalf("Error creating table: %v", err)
+		}
+	}
+
+	// Indexes on the foreign keys used by hot-path lookups (settlement,
+	// analytics, reminders). Without these SQLite falls back to full table
+	// scans on splits/expenses/payments as the data grows.
+	indexes := []string{
+		`CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members(user_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_expenses_group ON expenses(group_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_splits_expense ON splits(expense_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_splits_user ON splits(user_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_payments_group ON payments(group_id);`,
+	}
+
+	for _, index := range indexes {
+		if _, err := DB.Exec(index); err != nil {
+			log.Fatalf("Error creating index: %v", err)
 		}
 	}
 }
