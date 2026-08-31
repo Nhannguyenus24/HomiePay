@@ -15,24 +15,30 @@ func GetGlobalSettlement(w http.ResponseWriter, r *http.Request) {
 	userIDStr := chi.URLParam(r, "id")
 	userID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-	// 1. Find all groups this user belongs to
+	// 1. Find all groups this user belongs to. Drain the cursor fully before
+	// issuing any per-group queries: holding this cursor open while querying
+	// inside the loop would deadlock the single-connection SQLite pool.
 	groupRows, err := db.DB.Query(`SELECT group_id FROM group_members WHERE user_id = ?`, userID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer groupRows.Close()
+
+	groupIDs := []int64{}
+	for groupRows.Next() {
+		var groupID int64
+		groupRows.Scan(&groupID)
+		groupIDs = append(groupIDs, groupID)
+	}
+	groupRows.Close()
 
 	var totalOwe int64
 	var totalOwed int64
 
-	for groupRows.Next() {
-		var groupID int64
-		groupRows.Scan(&groupID)
-
+	for _, groupID := range groupIDs {
 		// For each group, calculate settlements
 		// This is a bit heavy but ensures consistency
-		
+
 		// Get all members
 		memberRows, _ := db.DB.Query(`SELECT u.id FROM users u JOIN group_members gm ON u.id = gm.user_id WHERE gm.group_id = ?`, groupID)
 		members := []models.User{}
@@ -43,25 +49,44 @@ func GetGlobalSettlement(w http.ResponseWriter, r *http.Request) {
 		}
 		memberRows.Close()
 
-		// Get all expenses
+		// Get all expenses for the group
 		expenseRows, _ := db.DB.Query(`SELECT id, paid_by_id, amount FROM expenses WHERE group_id = ?`, groupID)
 		expenses := []models.Expense{}
+		expenseIndex := make(map[int64]int)
 		for expenseRows.Next() {
 			var e models.Expense
 			expenseRows.Scan(&e.ID, &e.PaidByID, &e.Amount)
-
-			splitRows, _ := db.DB.Query(`SELECT user_id, amount FROM splits WHERE expense_id = ?`, e.ID)
-			for splitRows.Next() {
-				var s models.Split
-				splitRows.Scan(&s.UserID, &s.Amount)
-				e.Splits = append(e.Splits, s)
-			}
-			splitRows.Close()
+			expenseIndex[e.ID] = len(expenses)
 			expenses = append(expenses, e)
 		}
 		expenseRows.Close()
 
-		settlements := engine.SimplifyDebts(expenses, members)
+		// Fetch all splits for the group in one query (avoids nested N+1)
+		splitRows, _ := db.DB.Query(`
+			SELECT s.expense_id, s.user_id, s.amount
+			FROM splits s
+			JOIN expenses e ON s.expense_id = e.id
+			WHERE e.group_id = ?`, groupID)
+		for splitRows.Next() {
+			var s models.Split
+			splitRows.Scan(&s.ExpenseID, &s.UserID, &s.Amount)
+			if idx, ok := expenseIndex[s.ExpenseID]; ok {
+				expenses[idx].Splits = append(expenses[idx].Splits, s)
+			}
+		}
+		splitRows.Close()
+
+		// Get payments for this group so settled debts are discounted
+		paymentRows, _ := db.DB.Query(`SELECT id, group_id, from_user_id, to_user_id, amount, status FROM payments WHERE group_id = ?`, groupID)
+		payments := []models.Payment{}
+		for paymentRows.Next() {
+			var p models.Payment
+			paymentRows.Scan(&p.ID, &p.GroupID, &p.FromUserID, &p.ToUserID, &p.Amount, &p.Status)
+			payments = append(payments, p)
+		}
+		paymentRows.Close()
+
+		settlements := engine.SimplifyDebts(expenses, members, payments)
 
 		// Filter for our user
 		for _, s := range settlements {

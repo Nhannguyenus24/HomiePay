@@ -17,7 +17,7 @@ type UserBalance struct {
 	Balance int64
 }
 
-func SimplifyDebts(expenses []models.Expense, members []models.User) []Settlement {
+func SimplifyDebts(expenses []models.Expense, members []models.User, payments []models.Payment) []Settlement {
 	balances := make(map[int64]int64)
 
 	// Initialize balances for all members
@@ -35,6 +35,19 @@ func SimplifyDebts(expenses []models.Expense, members []models.User) []Settlemen
 		for _, split := range expense.Splits {
 			balances[split.UserID] -= split.Amount
 		}
+	}
+
+	// Apply already-settled payments so debts that have been paid off are
+	// no longer suggested. A settled payment from F -> T means F has handed
+	// real money to T: F's outstanding debt shrinks (balance += amount) and
+	// T is owed that much less (balance -= amount). Pending/disputed payments
+	// are intentionally ignored until they are approved.
+	for _, payment := range payments {
+		if payment.Status != "SETTLED" {
+			continue
+		}
+		balances[payment.FromUserID] += payment.Amount
+		balances[payment.ToUserID] -= payment.Amount
 	}
 
 	debtors := []UserBalance{}
