@@ -23,7 +23,7 @@ func GetRankings(w http.ResponseWriter, r *http.Request) {
 
 	// Fetch all members of the group
 	rows, err := db.DB.Query(`
-		SELECT u.id, u.full_name, u.nickname, u.phone_number, u.email, u.reputation_score, u.total_lent, u.payment_speed, u.reminders_sent, u.created_at
+		SELECT u.id, u.full_name, u.nickname, COALESCE(u.phone_number, ''), COALESCE(u.email, ''), u.reputation_score, u.total_lent, u.payment_speed, u.reminders_sent, u.created_at
 		FROM users u
 		JOIN group_members gm ON u.id = gm.user_id
 		WHERE gm.group_id = ?`, groupID)

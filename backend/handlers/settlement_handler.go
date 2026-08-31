@@ -17,7 +17,7 @@ func GetSettlement(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Get all members of the group
 	memberRows, err := db.DB.Query(`
-		SELECT u.id, u.full_name, u.nickname, u.phone_number, u.email, u.created_at 
+		SELECT u.id, u.full_name, u.nickname, COALESCE(u.phone_number, ''), COALESCE(u.email, ''), u.created_at
 		FROM users u
 		JOIN group_members gm ON u.id = gm.user_id
 		WHERE gm.group_id = ?`, groupID)

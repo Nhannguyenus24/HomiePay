@@ -77,7 +77,7 @@ func GetGroupMembers(w http.ResponseWriter, r *http.Request) {
 	groupID, _ := strconv.ParseInt(groupIDStr, 10, 64)
 
 	rows, err := db.DB.Query(`
-		SELECT u.id, u.full_name, u.nickname, u.phone_number, u.email, u.created_at 
+		SELECT u.id, u.full_name, u.nickname, COALESCE(u.phone_number, ''), COALESCE(u.email, ''), u.created_at
 		FROM users u
 		JOIN group_members gm ON u.id = gm.user_id
 		WHERE gm.group_id = ?`, groupID)
@@ -159,7 +159,9 @@ func AddVirtualMemberToGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Insert into users
-	result, err := tx.Exec("INSERT INTO users (full_name, nickname, email, phone_number, password_hash) VALUES (?, ?, '', '', '')",
+	// Virtual members have no contact info; use NULL (not '') so several of them
+	// can coexist under the UNIQUE email/phone constraints.
+	result, err := tx.Exec("INSERT INTO users (full_name, nickname, email, phone_number, password_hash) VALUES (?, ?, NULL, NULL, '')",
 		payload.FullName, payload.Nickname)
 	if err != nil {
 		tx.Rollback()

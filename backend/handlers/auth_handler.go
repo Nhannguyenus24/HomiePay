@@ -34,7 +34,9 @@ func Register(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    result, err := db.DB.Exec("INSERT INTO users (full_name, nickname, phone_number, email, password_hash) VALUES (?, ?, ?, ?, ?)",
+    // Store empty phone/email as NULL: both columns are UNIQUE, and SQLite
+    // treats NULLs as distinct, so multiple users may omit them.
+    result, err := db.DB.Exec("INSERT INTO users (full_name, nickname, phone_number, email, password_hash) VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)",
         req.FullName, req.Nickname, req.PhoneNumber, req.Email, string(hash))
     if err != nil {
         http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -57,7 +59,7 @@ func Login(w http.ResponseWriter, r *http.Request) {
     var id int64
     var passwordHash string
     var fullName, nickname, phone, email string
-    err := db.DB.QueryRow("SELECT id, full_name, nickname, phone_number, email, password_hash FROM users WHERE email = ?", req.Email).
+    err := db.DB.QueryRow("SELECT id, full_name, nickname, COALESCE(phone_number, ''), COALESCE(email, ''), password_hash FROM users WHERE email = ?", req.Email).
         Scan(&id, &fullName, &nickname, &phone, &email, &passwordHash)
     if err != nil {
         http.Error(w, "invalid credentials", http.StatusUnauthorized)

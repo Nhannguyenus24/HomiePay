@@ -18,7 +18,8 @@ func CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := db.DB.Exec("INSERT INTO users (full_name, nickname, phone_number, email) VALUES (?, ?, ?, ?)",
+	// Empty phone/email -> NULL so the UNIQUE constraint allows multiple blanks.
+	result, err := db.DB.Exec("INSERT INTO users (full_name, nickname, phone_number, email) VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''))",
 		user.FullName, user.Nickname, user.PhoneNumber, user.Email)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -32,7 +33,7 @@ func CreateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func GetUsers(w http.ResponseWriter, r *http.Request) {
-	rows, err := db.DB.Query("SELECT id, full_name, nickname, phone_number, email, created_at FROM users")
+	rows, err := db.DB.Query("SELECT id, full_name, nickname, COALESCE(phone_number, ''), COALESCE(email, ''), created_at FROM users")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -57,7 +58,7 @@ func GetUser(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(idStr, 10, 64)
 
 	var user models.User
-	err := db.DB.QueryRow("SELECT id, full_name, nickname, phone_number, email, created_at FROM users WHERE id = ?", id).
+	err := db.DB.QueryRow("SELECT id, full_name, nickname, COALESCE(phone_number, ''), COALESCE(email, ''), created_at FROM users WHERE id = ?", id).
 		Scan(&user.ID, &user.FullName, &user.Nickname, &user.PhoneNumber, &user.Email, &user.CreatedAt)
 	if err == sql.ErrNoRows {
 		http.Error(w, "User not found", http.StatusNotFound)
@@ -84,7 +85,7 @@ func UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = db.DB.Exec("UPDATE users SET full_name = ?, nickname = ?, phone_number = ?, email = ? WHERE id = ?",
+	_, err = db.DB.Exec("UPDATE users SET full_name = ?, nickname = ?, phone_number = NULLIF(?, ''), email = NULLIF(?, '') WHERE id = ?",
 		user.FullName, user.Nickname, user.PhoneNumber, user.Email, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
