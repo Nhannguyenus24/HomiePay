@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
@@ -11,11 +12,18 @@ import (
 	"github.com/nhan-nguyen19/homiepay-backend/handlers"
 	"github.com/nhan-nguyen19/homiepay-backend/middleware"
 	"github.com/nhan-nguyen19/homiepay-backend/services"
+	"github.com/nhan-nguyen19/homiepay-backend/web"
 )
 
 func main() {
-	// Initialize Database
-	db.InitDB("./homiepay.db")
+	// Initialize Database. DB_PATH lets deployments point at a persistent
+	// volume (mount a directory, not just the .db file, so SQLite's WAL
+	// sidecar files -wal/-shm survive restarts).
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "./homiepay.db"
+	}
+	db.InitDB(dbPath)
 	defer db.DB.Close()
 
 	// Initialize Cron Scheduler
@@ -38,9 +46,9 @@ func main() {
 		MaxAge:           300,
 	}))
 
-	// Routes
-	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("HomiePay API is running"))
+	// Lightweight health/readiness endpoint.
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
 	})
 
 	// API Group
@@ -91,6 +99,11 @@ func main() {
 			r.Post("/groups/{groupId}/payments/{paymentId}/dispute", handlers.DisputePayment)
 		})
 	})
+
+	// Serve the embedded React SPA for everything that is not /api or /healthz.
+	// chi matches the more specific routes above first, so this only catches
+	// static assets and client-side routes.
+	r.Handle("/*", web.Handler())
 
 	log.Println("Server starting on :8080")
 	log.Fatal(http.ListenAndServe(":8080", r))
